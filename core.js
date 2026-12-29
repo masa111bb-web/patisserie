@@ -230,19 +230,11 @@ function deliver(g, oi, scores, work) { // お渡し。評価とお金が動く
   const o = ORDERS[oi], R = RECIPES[o.r], j = judge(o.r, scores, work, o.want, g.gear), cost = materialCost(g, o.r, work);
   const pay = Math.round(R.price * (j.q >= 90 ? 1.3 : j.q >= 75 ? 1.12 : j.q >= 50 ? 1 : .6) / 10) * 10, was = rankOf(g.rep);
   const rep = Math.max(-g.rep, Math.round((j.q - 48) * .75 * R.hard * (j.q < 48 ? .5 : 1)));
+  if (g.shop) g.shop.unit[o.r] = Math.max(1, Math.round(R.piece * (cost - (work.redo || 0)) / R.price)); // 店頭で売る1個ぶんの材料費
   g.rep += rep; g.today.sales += pay; g.today.cost += cost; g.today.q.push(j.q); g.done++;
   g.shelf[o.r] = g.shelf[o.r] ? Math.round(g.shelf[o.r] * .4 + j.q * .6) : j.q;
   g.recent = [...g.recent, oi].slice(-6); g.orders = g.orders.filter(x => x !== oi); g.job = null;
   return { ...j, pay, cost, rep, up: rankOf(g.rep) > was ? rankOf(g.rep) : 0 };
-}
-function closeDay(g) { // 閉店。お店に並べたお菓子が、出来ばえと評判に応じて売れる
-  const lines = Object.entries(g.shelf).map(([r, q]) => { const n = Math.round(55 * (q / 100) ** 1.7 * (1 + g.rep / 420)); return { r, q, n, gain: Math.round(n * RECIPES[r].piece * .6 / 10) * 10 }; });
-  const shop = lines.reduce((s, l) => s + l.gain, 0), rent = 16000, orders = g.today.sales - g.today.cost, profit = shop + orders - rent;
-  g.profit += profit; g.week += profit; const share = Math.max(0, Math.round(profit * .25 / 100) * 100); let budget = share, weekEnd = null;
-  if (g.day % DAYS_IN_WEEK === 0) { const w = g.day / DAYS_IN_WEEK, goal = weekGoal(w), ok = g.week >= goal, bonus = ok ? 10000 + 5000 * w : 0; weekEnd = { w, goal, got: g.week, ok, bonus }; budget += bonus; g.week = 0; }
-  g.budget += budget; const day = g.day; g.day++; g.today = { sales: 0, cost: 0, q: [] };
-  const clear = !g.cleared && rankOf(g.rep) === RANKS.length - 1 && g.profit >= GOAL_PROFIT; if (clear) g.cleared = true;
-  return { day, lines, shop, orders, rent, profit, share, weekEnd, clear };
 }
 // 前の版の保存を読み込めるようにする。配合の工程が最初に増えたので、作りかけの位置をずらす
 function upgrade(g) {
@@ -269,6 +261,6 @@ function snapCut(x, z, cuts, gap, edge) {
   const ok = Math.hypot(X, Z) <= edge + .001 && cuts.every(q => Math.hypot(q[1] - X, q[2] - Z) >= gap - .003);
   return ok && Math.hypot(X - x, Z - z) < .2 ? [X, Z] : [x, z];
 }
-const api = { snapRing, snapCut, effects, FILLS, spread, scoreSoak, scoreSand, scoreRest, scoreLine, CATS, GROUPS, STOCK, MAX_KINDS, FEELS, analyze, upgrade, clamp, mean, cv, inZone, RANKS, GOAL_PROFIT, DAYS_IN_WEEK, SLOTS, weekGoal, FLAVORS, SUGARS, FRUITS, PLATES, SHAPES, FOAMS, HEATS, RECIPES, AXES, ORDERS, GEAR, heatAt, scoreWhisk, scoreFold, scoreBake, scoreHeat, scoreDots, scoreCoat, scoreRoll, scorePipe, scoreDeco, symmetry, grade, checkWants, judge, rankOf, newGame, valid, unlocked, fillOrders, materialCost, deliver, closeDay };
+const api = { snapRing, snapCut, effects, FILLS, spread, scoreSoak, scoreSand, scoreRest, scoreLine, CATS, GROUPS, STOCK, MAX_KINDS, FEELS, analyze, upgrade, clamp, mean, cv, inZone, RANKS, GOAL_PROFIT, DAYS_IN_WEEK, SLOTS, weekGoal, FLAVORS, SUGARS, FRUITS, PLATES, SHAPES, FOAMS, HEATS, RECIPES, AXES, ORDERS, GEAR, heatAt, scoreWhisk, scoreFold, scoreBake, scoreHeat, scoreDots, scoreCoat, scoreRoll, scorePipe, scoreDeco, symmetry, grade, checkWants, judge, rankOf, newGame, valid, unlocked, fillOrders, materialCost, deliver };
 if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(typeof window === 'undefined' ? globalThis : window);
