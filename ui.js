@@ -3,6 +3,7 @@ import { T, onPlate, product, stand, fruit, Coat, coatColor, dispose, TAU } from
 import { makeView } from './view.js';
 import { stations } from './stations.js';
 import { makeMarket } from './market.js';
+const VERSION = 'バージョン 5.1（2026年12月29日）'; // 公開ページに反映するたびに上げる。表紙と「遊び方」に出る
 const C = window.Core, $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), yen = n => (n < 0 ? '−' : '') + Math.abs(Math.round(n)).toLocaleString('ja-JP') + '円';
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, view = makeView($('view')), panel = $('panel'), top = $('top'), dlg = $('dlg');
 let G = C.newGame(), playing = false, screen = 'title', st = null, spin = null, acts = {}, dlgActs = {}, pend = null, sound = true; try { sound = localStorage.getItem('patisserie-sound') !== 'off'; } catch {}
@@ -119,7 +120,7 @@ function inviteDlg() {
     async copy(v, b) { try { await navigator.clipboard.writeText(LINK); b.textContent = 'コピーしました'; } catch { const e = $('link'); e.focus(); e.setSelectionRange(0, LINK.length); b.textContent = 'リンクを選びました。コピーしてください'; } },
   });
 }
-function helpDlg() { dialog(`<h2 id="dlgh">遊び方</h2><p>1日に2件、お客さんの注文を受けてお菓子を作ります。会話から好みを読み取り、風味や甘さ、食感、飾りを合わせてください。</p><p style="margin-top:10px">最初に、棚の材料を選んで分量を決めます。糖を増減すると甘さと焼き色が、油脂や卵の量を変えると食感が変わります。香りの材料を入れると風味がつきます。配合は泡立ちやふくらみにも響きます。</p><p style="margin-top:10px">各工程は、画面を押す・なぞる動きで進めます。黄色の帯が、ねらう範囲です。パソコンではスペースキーを押し続けても動かせます（型抜きと飾りつけはマウスで行います）。</p><p style="margin-top:10px">注文を2件お渡ししたら、店頭での販売です。天気や行事を見て、仕込む数、値段、人手、宣伝を決めます。生菓子は当日かぎり、焼き菓子は5日もちます。迷ったら「おまかせ」で開店できます。</p><p style="margin-top:10px">出来ばえが良いほど評価が上がり、新しいお菓子を任されます。最近の出来ばえは店頭の売れ行きにも響きます。「シェフ・パティシエ」への昇格と累計利益${yen(C.GOAL_PROFIT)}の両方で、お店を任されます。いまの累計利益は${yen(G.profit)}です。</p><p class="say" id="saved" style="margin-top:12px">${store.text()}</p><div class="btns" style="margin-top:16px"><button class="main" data-a="close">閉じる</button><button data-a="snd">${sound ? '音を消す' : '音を出す'}</button></div>`, { snd() { sound = !sound; try { localStorage.setItem('patisserie-sound', sound ? 'on' : 'off'); } catch {} helpDlg(); } }); }
+function helpDlg() { dialog(`<h2 id="dlgh">遊び方</h2><p>1日に2件、お客さんの注文を受けてお菓子を作ります。会話から好みを読み取り、風味や甘さ、食感、飾りを合わせてください。</p><p style="margin-top:10px">最初に、棚の材料を選んで分量を決めます。糖を増減すると甘さと焼き色が、油脂や卵の量を変えると食感が変わります。香りの材料を入れると風味がつきます。配合は泡立ちやふくらみにも響きます。</p><p style="margin-top:10px">各工程は、画面を押す・なぞる動きで進めます。黄色の帯が、ねらう範囲です。パソコンではスペースキーを押し続けても動かせます（型抜きと飾りつけはマウスで行います）。</p><p style="margin-top:10px">注文を2件お渡ししたら、店頭での販売です。天気や行事を見て、仕込む数、値段、人手、宣伝を決めます。生菓子は当日かぎり、焼き菓子は5日もちます。迷ったら「おまかせ」で開店できます。</p><p style="margin-top:10px">出来ばえが良いほど評価が上がり、新しいお菓子を任されます。最近の出来ばえは店頭の売れ行きにも響きます。「シェフ・パティシエ」への昇格と累計利益${yen(C.GOAL_PROFIT)}の両方で、お店を任されます。いまの累計利益は${yen(G.profit)}です。</p><p class="say" id="saved" style="margin-top:12px">${store.text()}</p><p class="say">${VERSION}</p><div class="btns" style="margin-top:16px"><button class="main" data-a="close">閉じる</button><button data-a="snd">${sound ? '音を消す' : '音を出す'}</button></div>`, { snd() { sound = !sound; try { localStorage.setItem('patisserie-sound', sound ? 'on' : 'off'); } catch {} helpDlg(); } }); }
 
 // ---- 入力 ----
 const cv = $('view'), P = { x: 0, y: 0, touch: matchMedia('(pointer:coarse)').matches, ray: () => view.pick(P.x, P.y - lift()) }; let drag = null, told = false;
@@ -142,5 +143,5 @@ await document.fonts.load('700 40px "Kaisei Decol"', 'おめでとうありが�
 requestAnimationFrame(loop);
 window.game = { get G() { return G; }, set G(g) { G = g; }, get st() { return st; }, get job() { return job; }, get screen() { return screen; }, view, market, hub, plan, begin, runStep, store, set job(j) { job = j; } };
 await store.open();
-{ const d = store.newest(); $('start').innerHTML = d ? `<button class="main" data-a="resume">続きから（${esc(d.game.day)}日目）</button><button data-a="fresh">最初から始める</button>` : '<button class="main" data-a="fresh">厨房に立つ</button>'; $('start').insertAdjacentHTML('beforeend', '<button data-a="invite">友だちを招待</button>'); }
+{ const d = store.newest(); $('start').innerHTML = d ? `<button class="main" data-a="resume">続きから（${esc(d.game.day)}日目）</button><button data-a="fresh">最初から始める</button>` : '<button class="main" data-a="fresh">厨房に立つ</button>'; $('start').insertAdjacentHTML('beforeend', `<button data-a="invite">友だちを招待</button><small class="ver">${VERSION}</small>`); }
 const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) { hot.snapshot(() => playing ? { game: JSON.parse(JSON.stringify(G)), at: new Date().toISOString() } : {}); const boot = h => { if (h && C.valid(h.game)) begin(h); }; hot.ready ? hot.ready(boot) : boot(hot.data); }
