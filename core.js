@@ -254,6 +254,21 @@ function upgrade(g) {
   if (j && j.rev < 4) { j.rev = 4; if (j.step > 1) { j.scores.splice(1, 1); j.step--; } } // 第4版で計量をなくした
   return g;
 }
-const api = { effects, FILLS, spread, scoreSoak, scoreSand, scoreRest, scoreLine, CATS, GROUPS, STOCK, MAX_KINDS, FEELS, analyze, upgrade, clamp, mean, cv, inZone, RANKS, GOAL_PROFIT, DAYS_IN_WEEK, SLOTS, weekGoal, FLAVORS, SUGARS, FRUITS, PLATES, SHAPES, FOAMS, HEATS, RECIPES, AXES, ORDERS, GEAR, heatAt, scoreWhisk, scoreFold, scoreBake, scoreHeat, scoreDots, scoreCoat, scoreRoll, scorePipe, scoreDeco, symmetry, grade, checkWants, judge, rankOf, newGame, valid, unlocked, fillOrders, materialCost, deliver, closeDay };
+// ---- 指で置くときの吸いつき（弱め。採点の決まりは変えない） ----
+// 15度きざみの向き（6・8・12等分がすべて乗る）に近ければそろえ、rs のどれかの半径に近ければ寄せる
+function snapRing(x, z, rs, reach, pull = 1) {
+  let d = Math.hypot(x, z), a = Math.atan2(z, x); const S = Math.PI / 12, k = Math.round(a / S) * S, r = rs.reduce((b, q) => Math.abs(q - d) < Math.abs(b - d) ? q : b, 99);
+  if (Math.abs(a - k) < .055) a = k; if (Math.abs(r - d) < reach) d += (r - d) * pull;
+  return [Math.cos(a) * d, Math.sin(a) * d];
+}
+// 型抜き：となりの跡や縁に少し重なるときは、抜ける所まで押し戻す。近いときは軽く寄せる。遠すぎれば元のまま
+function snapCut(x, z, cuts, gap, edge) {
+  let X = x, Z = z; const near = cuts.map(c => Math.hypot(c[1] - x, c[2] - z)), m = Math.min(9, ...near), c = cuts[near.indexOf(m)];
+  if (c && m > gap && m < gap + .1) { X = c[1] + (x - c[1]) * gap / m; Z = c[2] + (z - c[2]) * gap / m; }
+  for (let n = 0; n < 12; n++) { const d = Math.hypot(X, Z); if (d > edge) { X *= edge / d; Z *= edge / d; } for (const q of cuts) { const dx = X - q[1], dz = Z - q[2], e = Math.hypot(dx, dz); if (e < gap && e > .01) { X = q[1] + dx / e * gap; Z = q[2] + dz / e * gap; } } }
+  const ok = Math.hypot(X, Z) <= edge + .001 && cuts.every(q => Math.hypot(q[1] - X, q[2] - Z) >= gap - .003);
+  return ok && Math.hypot(X - x, Z - z) < .2 ? [X, Z] : [x, z];
+}
+const api = { snapRing, snapCut, effects, FILLS, spread, scoreSoak, scoreSand, scoreRest, scoreLine, CATS, GROUPS, STOCK, MAX_KINDS, FEELS, analyze, upgrade, clamp, mean, cv, inZone, RANKS, GOAL_PROFIT, DAYS_IN_WEEK, SLOTS, weekGoal, FLAVORS, SUGARS, FRUITS, PLATES, SHAPES, FOAMS, HEATS, RECIPES, AXES, ORDERS, GEAR, heatAt, scoreWhisk, scoreFold, scoreBake, scoreHeat, scoreDots, scoreCoat, scoreRoll, scorePipe, scoreDeco, symmetry, grade, checkWants, judge, rankOf, newGame, valid, unlocked, fillOrders, materialCost, deliver, closeDay };
 if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(typeof window === 'undefined' ? globalThis : window);
