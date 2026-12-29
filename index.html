@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>パティシエの手しごと</title>
+<meta name="claude:search" content="お客さんの注文に合わせてケーキや焼き菓子を作る3Dのパティシエゲーム。配合、泡立て、焼成、ナッペ、絞り、飾りつけなどの工程を自分の手で行い、出来ばえで評価とお店の利益を上げてシェフ・パティシエを目指す。桃色のタイルと大理石の厨房、つやのあるお菓子の見た目。お菓子作り、ケーキ屋、料理シミュレーション。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kaisei+Decol:wght@500;700&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="厨房の3D画面"></canvas>
+<header id="top" hidden></header>
+<main id="title"><h1>パティシエの<br>手しごと</h1><p>配合を決めて、泡立てて、焼いて、塗って、絞る。<br>自分の手で仕上げた一台で、街の評判をつくろう。</p><div id="start"><p id="load" role="status">厨房を準備しています</p></div></main>
+<section id="panel" hidden aria-live="polite"></section>
+<div id="toast" role="status"></div>
+<dialog id="dlg" aria-labelledby="dlgh"></dialog>
+<script src="core.js"></script>
+<script src="store.js"></script>
+<script type="module">
+import('./ui.js').catch(e => { console.error(e); document.getElementById('load').textContent = '3Dの部品を読み込めませんでした。通信を確認して、ページを開き直してください。'; });
+</script>
+</body>
+</html>
