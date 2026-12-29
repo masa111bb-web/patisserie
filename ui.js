@@ -3,20 +3,14 @@ import { T, onPlate, product, stand, fruit, Coat, coatColor, dispose, TAU } from
 import { makeView } from './view.js';
 import { stations } from './stations.js';
 import { makeMarket } from './market.js';
-const VERSION = 'バージョン 5.1（2026年12月29日）'; // 公開ページに反映するたびに上げる。表紙と「遊び方」に出る
+import { makeSound } from './sound.js';
+const VERSION = 'バージョン 5.4（2026年12月30日）'; // 公開ページに反映するたびに上げる。表紙と「遊び方」に出る
 const C = window.Core, $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), yen = n => (n < 0 ? '−' : '') + Math.abs(Math.round(n)).toLocaleString('ja-JP') + '円';
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, view = makeView($('view')), panel = $('panel'), top = $('top'), dlg = $('dlg');
-let G = C.newGame(), playing = false, screen = 'title', st = null, spin = null, acts = {}, dlgActs = {}, pend = null, sound = true; try { sound = localStorage.getItem('patisserie-sound') !== 'off'; } catch {}
+let G = C.newGame(), playing = false, screen = 'title', st = null, spin = null, acts = {}, dlgActs = {}, pend = null;
 
-// ---- 音（その場で合成） ----
-let ac = null, noise = null; const last = {};
-function sfx(k, v = 1) {
-  if (!sound || !ac || ac.state !== 'running') return; const t = ac.currentTime, loop = { pour: .07, whisk: .09, fold: .16, roll: .12, squeeze: .12, heat: .13 }[k]; if (loop) { if (t - (last[k] || 0) < loop) return; last[k] = t; }
-  const g = ac.createGain(); g.connect(ac.destination); const tone = (f, d, a, when = 0, type = 'sine') => { const o = ac.createOscillator(), e = ac.createGain(); o.type = type; o.frequency.value = f; e.gain.setValueAtTime(a, t + when); e.gain.exponentialRampToValueAtTime(.0008, t + when + d); o.connect(e).connect(ac.destination); o.start(t + when); o.stop(t + when + d); };
-  if (loop) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(); s.buffer = noise; f.type = 'bandpass'; f.frequency.value = { pour: 2600, whisk: 1500 + v * 1400, fold: 420, roll: 240, squeeze: 700, heat: 900 }[k]; f.Q.value = .8; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.05 * (.4 + v), t + loop * .4); g.gain.linearRampToValueAtTime(.0001, t + loop * 1.8); s.connect(f).connect(g); s.start(t, Math.random()); s.stop(t + loop * 2); }
-  if (k === 'tap') tone(620, .07, .06); if (k === 'pop') { tone(420, .1, .09); tone(760, .12, .05, .03); } if (k === 'bad') tone(170, .2, .09, 0, 'triangle'); if (k === 'good') [659, 880].forEach((f, i) => tone(f, .5, .08, i * .1)); if (k === 'fan') [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, .9, .08, i * .11));
-}
-addEventListener('pointerdown', () => { try { if (!ac) { ac = new AudioContext(); noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } ac.resume(); } catch {} }, true);
+// ---- 音 ----
+const snd = makeSound({ scene() { const k = screen === 'step' && job ? C.RECIPES[job.w.recipe].steps[job.step].k : '', fc = playing && G.shop && G.shop.fc; return { work: screen === 'step' || screen === 'result', bake: k === 'bake', shop: screen === 'sell', rain: !!fc && fc.w === 'rain' && ['hub', 'prep', 'sell', 'step', 'result'].includes(screen) }; } }), sfx = snd.sfx;
 
 // ---- 部品 ----
 const FACE = [null, ['#ffdcc2', '#4a2a20', 1, '#7fb0a4'], ['#ffe2cc', '#2d1a1a', 2, '#c4164f'], ['#ffd6b8', '#8a4a24', 3, '#ffb938'], ['#f7cfae', '#24202a', 4, '#46588c'], ['#ffdcc6', '#5e3626', 5, '#e78a3a'], ['#ffe6d4', '#b0713a', 2, '#6a4c93'], ['#f3cba8', '#3a3434', 4, '#2f6b5b'], ['#f6d3b8', '#d9d3d0', 1, '#8a5a3a']];
@@ -26,7 +20,7 @@ const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('o
 function show(html, map = {}, wide) { panel.hidden = false; panel.className = wide ? 'wide' : ''; panel.innerHTML = html; acts = map; fit(); }
 function dialog(html, map = {}) { dlg.innerHTML = `<div class="in">${html}</div>`; dlgActs = map; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; }
 const side = matchMedia('(max-height:520px) and (min-width:600px)'); // 横向きのスマホでは、操作欄を右に置く
-const fit = () => { const t = top.hidden ? 0 : top.offsetHeight; if (side.matches) view.insets(t, 0, panel.hidden ? 0 : panel.offsetWidth); else view.insets(t, panel.hidden ? 0 : panel.offsetHeight); };
+const fit = () => { const t = top.hidden ? 0 : top.offsetHeight; document.documentElement.style.setProperty('--top', t + 'px'); if (side.matches) view.insets(t, 0, panel.hidden ? 0 : panel.offsetWidth); else view.insets(t, panel.hidden ? 0 : panel.offsetHeight); };
 const click = map => e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const f = map()[b.dataset.a]; if (f) { sfx('tap'); f(b.dataset.v, b); } };
 panel.addEventListener('click', click(() => acts)); top.addEventListener('click', click(() => topActs)); $('start').addEventListener('click', click(() => startActs)); dlg.addEventListener('click', click(() => ({ close: () => dlg.close(), ...dlgActs }))); dlg.addEventListener('cancel', e => { if (dlgActs.must) e.preventDefault(); });
 addEventListener('resize', () => setTimeout(fit, 30));
@@ -48,8 +42,8 @@ const save = () => { if (playing) store.save(JSON.parse(JSON.stringify(G))); };
 
 // ---- 上の帯 ----
 const market = makeMarket({ get G() { return G; }, get screen() { return screen; }, set screen(v) { screen = v; }, view, sfx, yen, esc, face, pic, toast, dialog, dlg, show, save, side, fit, ideal, topShop, hub: () => hub(), ending: () => ending() });
-const topActs = { ledger: () => market.ledger(), gear: () => gearDlg(), album: () => albumDlg(), book: () => bookDlg(), help: () => helpDlg(), invite: () => inviteDlg(), quit: () => dialog('<h2 id="dlgh">作業を中断しますか</h2><p>終えた工程までは保存されています。お店に戻ると、この注文の続きから再開できます。</p><div class="btns" style="margin-top:16px"><button class="main" data-a="yes">お店に戻る</button><button data-a="close">作業を続ける</button></div>', { yes() { dlg.close(); if (job && job.practice) job = null; hub(); } }) };
-function topShop(nav = true) { const i = C.rankOf(G.rep), a = C.RANKS[i], b = C.RANKS[i + 1], w = Math.ceil(G.day / C.DAYS_IN_WEEK); top.hidden = false; top.innerHTML = `<dl><div class="rank"><dt>${b ? `昇格まで ${b.at - G.rep}` : `評価 ${G.rep}`}</dt><dd>${a.name}</dd><div class="prog"><i style="width:${b ? C.clamp((G.rep - a.at) / (b.at - a.at)) * 100 : 100}%"></i></div></div><div><dt>${G.day}日目、目標${(C.weekGoal(w) / 10000).toLocaleString()}万円</dt><dd>${yen(G.week)}</dd></div><div><dt>投資予算</dt><dd>${yen(G.budget)}</dd></div></dl>${nav ? `<nav><button data-a="ledger">帳簿</button><button data-a="gear">設備</button><button data-a="album">作品帳</button><button data-a="book">練習</button><button data-a="help">遊び方</button><button data-a="invite">招待</button></nav>` : ''}`; }
+const topActs = { ledger: () => market.ledger(), gear: () => gearDlg(), level: () => levelDlg(), album: () => albumDlg(), book: () => bookDlg(), help: () => helpDlg(), invite: () => inviteDlg(), quit: () => dialog('<h2 id="dlgh">作業を中断しますか</h2><p>終えた工程までは保存されています。お店に戻ると、この注文の続きから再開できます。</p><div class="btns" style="margin-top:16px"><button class="main" data-a="yes">お店に戻る</button><button data-a="close">作業を続ける</button></div>', { yes() { dlg.close(); if (job && job.practice) job = null; hub(); } }) };
+function topShop(nav = true) { const i = C.rankOf(G.rep), a = C.RANKS[i], b = C.RANKS[i + 1], w = Math.ceil(G.day / C.DAYS_IN_WEEK); top.hidden = false; top.innerHTML = `<dl><div class="rank"><dt>${b ? `昇格まで ${b.at - G.rep}` : `評価 ${G.rep}`}</dt><dd>${a.name}</dd><div class="prog"><i style="width:${b ? C.clamp((G.rep - a.at) / (b.at - a.at)) * 100 : 100}%"></i></div></div><div><dt>${G.day}日目、目標${(window.Shop.goal(G, w) / 10000).toLocaleString()}万円</dt><dd>${yen(G.week)}</dd></div><div><dt>投資予算</dt><dd>${yen(G.budget)}</dd></div></dl>${nav ? `<nav><button data-a="ledger">帳簿</button><button data-a="gear">設備</button><button data-a="album">作品帳</button><button data-a="book">練習</button><button data-a="level">難易度</button><button data-a="help">遊び方</button><button data-a="invite">招待</button></nav>` : ''}`; }
 function topWork(w, o) { top.hidden = false; top.innerHTML = `<div class="who">${o ? face(o.face) : ''}<p>${o ? `「${esc(o.text)}」` : `練習：${C.RECIPES[w.recipe].name}。材料費も評価の増減もありません。`}</p></div>${screen === 'step' ? '<button data-a="quit">中断</button>' : ''}`; }
 
 // ---- お店 ----
@@ -89,11 +83,12 @@ function runStep() {
       l.forEach((m, i) => { const e = box.children[i], set = (n, t) => { if (n.textContent !== t) n.textContent = t; }; set(e.firstChild, m.label); set(e.lastChild, m.text || ''); if (m.value == null) return; const v = C.clamp(m.value), [u, f, b] = e.children[1].children; if (m.zone) { const a = C.clamp(m.zone[0]), z = C.clamp(m.zone[1]); u.style.left = a * 100 + '%'; u.style.width = (z - a) * 100 + '%'; } u.hidden = !m.zone; f.style.transform = `scaleX(${v})`; b.style.left = v * 100 + '%'; }); },
   };
   acts = { b: (i, b) => { b.blur(); bl[i] && bl[i].fn(); }, p: (v, b) => ui.pal && ui.pal(v) };
-  const back = job.step ? null : () => { if (!job.practice) G.job = null; job = null; hub(); }, ctx = { g, w, step, ui, sfx, view, gear: G.gear, fruits: fpics, toast, touch: P.touch, job, back, best: G.book[w.recipe], finish() { if (screen === 'step') result(st.done()); } }; st = stations[step.k](ctx); fit();
+  const back = job.step ? null : () => { if (!job.practice) G.job = null; job = null; hub(); }, ctx = { g, w, step, ui, sfx, view, level: G.diff.make, gear: G.gear, fruits: fpics, toast, touch: P.touch, job, back, best: G.book[w.recipe], finish() { if (screen === 'step') result(st.done()); } }; st = stations[step.k](ctx); fit();
 }
 // 配合の結果：お客さんの要望に合うか、味の深み、このあとの作業への影響
 function chips(d) { const want = job.practice ? {} : C.ORDERS[job.oi].want, { flavor, sugar, feel } = want, ws = C.checkWants({ flavor, sugar, feel }, d.out); return `<ul class="wants">${ws.map(x => `<li class="${x.ok ? '' : 'no'}">要望「${x.label}」${x.ok ? 'に合う' : 'に合わない'}</li>`).join('')}${d.good.length ? `<li>味の深み：${d.good.join('、')}</li>` : ''}${d.fx.map(t => `<li class="${t.endsWith('低い') ? 'no' : 'fx'}">${t}</li>`).join('')}</ul>`; }
 function result(d) {
+  if (C.RECIPES[job.w.recipe].steps[job.step].k !== 'mix') d.score = C.ease(d.score);
   if (d.fx && !job.practice) { const { flavor, sugar, feel } = C.ORDERS[job.oi].want; if (C.checkWants({ flavor, sugar, feel }, d.out).some(x => !x.ok)) d.note += 'ただ、お客さんの要望とはずれています。'; }
   screen = 'result'; pend = d; const R = C.RECIPES[job.w.recipe], step = R.steps[job.step], gr = C.grade(d.score), n = Math.round(d.score * 100), plan0 = step.k === 'mix', end = job.step === R.steps.length - 1, fee = Math.round(R.price * .05 / 10) * 10; if (st.up) st.up({ ray: () => view.pick(-999, -999) }); if (d.score >= .78) sfx('good'); else sfx('pop');
   show(`<div class="res"><strong>${gr}</strong><p class="name">${step.name} ${n}点</p><p>${esc(d.note)}</p>${plan0 ? chips(d) : ''}</div><div class="btns"><button class="main" data-a="ok">${end ? '仕上がりを見る' : `次は「${R.steps[job.step + 1].name}」`}</button>${d.score < .92 || plan0 ? `<button data-a="re">${plan0 ? '配合を見直す' : 'やり直す'}${job.practice || plan0 ? '' : `（材料費 ${yen(fee)}）`}</button>` : ''}</div>`, { ok() { Object.assign(job.w, d.out); job.scores.push(+d.score.toFixed(3)); job.step++; if (end) return finish(); save(); runStep(); }, re() { if (!job.practice && !plan0) { job.w.redo = (job.w.redo || 0) + fee; save(); } runStep(); } });
@@ -120,7 +115,18 @@ function inviteDlg() {
     async copy(v, b) { try { await navigator.clipboard.writeText(LINK); b.textContent = 'コピーしました'; } catch { const e = $('link'); e.focus(); e.setSelectionRange(0, LINK.length); b.textContent = 'リンクを選びました。コピーしてください'; } },
   });
 }
-function helpDlg() { dialog(`<h2 id="dlgh">遊び方</h2><p>1日に2件、お客さんの注文を受けてお菓子を作ります。会話から好みを読み取り、風味や甘さ、食感、飾りを合わせてください。</p><p style="margin-top:10px">最初に、棚の材料を選んで分量を決めます。糖を増減すると甘さと焼き色が、油脂や卵の量を変えると食感が変わります。香りの材料を入れると風味がつきます。配合は泡立ちやふくらみにも響きます。</p><p style="margin-top:10px">各工程は、画面を押す・なぞる動きで進めます。黄色の帯が、ねらう範囲です。パソコンではスペースキーを押し続けても動かせます（型抜きと飾りつけはマウスで行います）。</p><p style="margin-top:10px">注文を2件お渡ししたら、店頭での販売です。天気や行事を見て、仕込む数、値段、人手、宣伝を決めます。生菓子は当日かぎり、焼き菓子は5日もちます。迷ったら「おまかせ」で開店できます。</p><p style="margin-top:10px">出来ばえが良いほど評価が上がり、新しいお菓子を任されます。最近の出来ばえは店頭の売れ行きにも響きます。「シェフ・パティシエ」への昇格と累計利益${yen(C.GOAL_PROFIT)}の両方で、お店を任されます。いまの累計利益は${yen(G.profit)}です。</p><p class="say" id="saved" style="margin-top:12px">${store.text()}</p><p class="say">${VERSION}</p><div class="btns" style="margin-top:16px"><button class="main" data-a="close">閉じる</button><button data-a="snd">${sound ? '音を消す' : '音を出す'}</button></div>`, { snd() { sound = !sound; try { localStorage.setItem('patisserie-sound', sound ? 'on' : 'off'); } catch {} helpDlg(); } }); }
+// ---- 難易度：お菓子作りと経営を別々に選ぶ。start があるときは、最初から始める前の画面 ----
+function levelDlg(start) {
+  const L = { make: C.MAKE, shop: window.Shop.LEVELS }, d = start ? { make: 'normal', shop: 'normal' } : { ...G.diff }, part = (k, name) => `<h3>${name}</h3><div class="lv" role="group" aria-label="${name}の難易度">${Object.entries(L[k]).map(([v, x]) => `<button data-a="lv" data-v="${k}:${v}" aria-pressed="${d[k] === v}">${x.name}</button>`).join('')}</div><p class="say" id="lv-${k}" role="status">${L[k][d[k]].text}</p>`;
+  dialog(`<h2 id="dlgh">難易度</h2><p>お菓子作りと経営を、別々に選べます。${start ? 'あとからでも、お店の画面で変えられます。' : '進み具合はそのままで、いつでも変えられます。'}</p>${part('make', 'お菓子作り')}${part('shop', '経営')}<p class="say" style="margin-top:12px">配合の「よい」範囲と、お店を任される条件は、どの難易度でも同じです。</p><div class="btns" style="margin-top:16px"><button class="main" data-a="ok">${start ? 'この難易度で始める' : '決める'}</button><button data-a="close">やめる</button></div>`, {
+    lv(v) { const [k, x] = v.split(':'); d[k] = x; dlg.querySelectorAll(`[data-v^="${k}:"]`).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); $('lv-' + k).textContent = L[k][x].text; },
+    ok() { dlg.close(); if (start) return start(d); const same = d.make === G.diff.make && d.shop === G.diff.shop; G.diff = d; C.setMake(d.make); if (same) return; save(); topShop(); if (screen === 'prep') market.prep(); toast(`お菓子作り：${C.MAKE[d.make].name}、経営：${L.shop[d.shop].name}`); },
+  });
+}
+// ---- 音楽の入り切り：どの画面でも右上に出す ----
+const music = () => { const b = $('music'), on = snd.on.music; b.classList.toggle('off', !on); b.querySelector('span').textContent = on ? '音楽オン' : '音楽オフ'; b.setAttribute('aria-label', on ? '音楽を消す' : '音楽を流す'); };
+$('music').addEventListener('click', e => { snd.set('music', !snd.on.music); music(); e.currentTarget.blur(); }); music();
+function helpDlg() { dialog(`<h2 id="dlgh">遊び方</h2><p>1日に2件、お客さんの注文を受けてお菓子を作ります。会話から好みを読み取り、風味や甘さ、食感、飾りを合わせてください。</p><p style="margin-top:10px">最初に、棚の材料を選んで分量を決めます。糖を増減すると甘さと焼き色が、油脂や卵の量を変えると食感が変わります。香りの材料を入れると風味がつきます。配合は泡立ちやふくらみにも響きます。</p><p style="margin-top:10px">各工程は、画面を押す・なぞる動きで進めます。黄色の帯が、ねらう範囲です。パソコンではスペースキーを押し続けても動かせます（型抜きと飾りつけはマウスで行います）。</p><p style="margin-top:10px">注文を2件お渡ししたら、店頭での販売です。天気や行事を見て、仕込む数、値段、人手、宣伝を決めます。生菓子は当日かぎり、焼き菓子は5日もちます。迷ったら「おまかせ」で開店できます。</p><p style="margin-top:10px">出来ばえが良いほど評価が上がり、新しいお菓子を任されます。最近の出来ばえは店頭の売れ行きにも響きます。「シェフ・パティシエ」への昇格と累計利益${yen(C.GOAL_PROFIT)}の両方で、お店を任されます。いまの累計利益は${yen(G.profit)}です。</p><p class="say" id="saved" style="margin-top:12px">${store.text()}</p><p class="say">${VERSION}</p><div class="btns" style="margin-top:16px"><button class="main" data-a="close">閉じる</button><button data-a="snd" data-v="music">${snd.on.music ? '音楽を消す' : '音楽を流す'}</button><button data-a="snd" data-v="sfx">${snd.on.sfx ? '作業の音を消す' : '作業の音を出す'}</button></div>`, { snd(k) { snd.set(k, !snd.on[k]); music(); helpDlg(); } }); }
 
 // ---- 入力 ----
 const cv = $('view'), P = { x: 0, y: 0, touch: matchMedia('(pointer:coarse)').matches, ray: () => view.pick(P.x, P.y - lift()) }; let drag = null, told = false;
@@ -132,12 +138,13 @@ cv.addEventListener('pointermove', e => { if (drag !== null && e.pointerId !== d
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { if (e.pointerId !== drag) return; drag = null; pt(e); if (screen === 'step' && st.up) st.up(P); });
 let space = false; addEventListener('keydown', e => { if (e.code !== 'Space' || dlg.open || screen !== 'step' || e.target.closest('button')) return; e.preventDefault(); if (!e.repeat && st.key) { space = true; st.key(true); } }); const unkey = () => { if (space && st && st.key) st.key(false); space = false; }; addEventListener('keyup', e => { if (e.code === 'Space') unkey(); }); addEventListener('blur', unkey);
 
-let prev = performance.now();
-function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, Math.max(.001, (t - prev) / 1000)); prev = t; if (screen === 'step' && st && !dlg.open) st.tick(dt); if (screen === 'sell' && !dlg.open) market.tick(dt); if (spin) { if (spin.userData.hold > 0) spin.userData.hold -= dt; else if (!calm) spin.rotation.y += dt * .28; } view.frame(dt); }
+const PACED = new Set(['bake', 'heat', 'dots', 'pipe', 'rest', 'glaze']); let prev = performance.now(); // 難易度で進む速さが変わる工程
+function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, Math.max(.001, (t - prev) / 1000)); prev = t; if (screen === 'step' && st && !dlg.open) st.tick(PACED.has(C.RECIPES[job.w.recipe].steps[job.step].k) ? dt * C.pace() : dt); if (screen === 'sell' && !dlg.open) market.tick(dt); if (spin) { if (spin.userData.hold > 0) spin.userData.hold -= dt; else if (!calm) spin.rotation.y += dt * .28; } view.frame(dt); }
 
 // ---- 開始 ----
-const startActs = { invite: () => inviteDlg(), resume: () => begin(store.newest()), fresh() { if (store.newest()) dialog('<h2 id="dlgh">最初から始めますか</h2><p>いまの保存データは上書きされ、元に戻せません。</p><div class="btns" style="margin-top:16px"><button data-a="yes">最初から始める</button><button class="main" data-a="close">やめる</button></div>', { yes() { dlg.close(); begin(null); } }); else begin(null); } };
-function begin(d) { G = d ? JSON.parse(JSON.stringify(d.game)) : C.newGame(); C.upgrade(G); playing = true; store.begin(d); $('title').hidden = true; hub(); if (!d) helpDlg(); }
+const startActs = { invite: () => inviteDlg(), resume: () => begin(store.newest()), fresh() { if (store.newest()) dialog('<h2 id="dlgh">最初から始めますか</h2><p>いまの保存データは上書きされ、元に戻せません。</p><div class="btns" style="margin-top:16px"><button data-a="yes">最初から始める</button><button class="main" data-a="close">やめる</button></div>', { yes() { levelDlg(fresh); } }); else levelDlg(fresh); } };
+const fresh = d => begin(null, d);
+function begin(d, diff) { G = d ? JSON.parse(JSON.stringify(d.game)) : C.newGame(); C.upgrade(G); if (diff) G.diff = { ...diff }; C.setMake(G.diff.make); playing = true; store.begin(d); $('title').hidden = true; hub(); if (!d) helpDlg(); }
 await document.fonts.load('700 40px "Kaisei Decol"', 'おめでとうありがとう').catch(() => {});
 { const s = new T.Group(); s.add(stand()); const p = product(ideal('shortcake')); p.position.y = .75; s.add(p); view.root.add(s); spin = s; const place = () => { if (screen !== 'title') return; const m = innerWidth < 760; view.shot({ at: m ? [0, .1, 0] : [-1.75, 1.35, 0], elev: .34, w: m ? 4.7 : 7.6, h: m ? 7 : 4.3 }, true); }; place(); addEventListener('resize', place); }
 requestAnimationFrame(loop);

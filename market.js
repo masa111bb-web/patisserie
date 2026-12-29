@@ -29,14 +29,14 @@ export function makeMarket(x) {
       auto() { S.auto(g); draw(); x.toast('いつもの値段で、売れそうな数を仕込みます'); }, open: sell,
     }, true);
     const draw = () => { const e = S.estimate(g); for (const k in S.ROLES) set('staff-' + k, s.staff[k] + '人'); document.querySelectorAll('#panel .ads button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === s.ad));
-      for (const i of e.list) { const p = S.planOf(g, i.r), c = S.unitCost(g, i.r), st = S.stockOf(g, i.r); set('price-' + i.r, yen(p.p)); set('n-' + i.r, p.n + '個'); set('i-' + i.r, `出来ばえ${g.shelf[i.r]}、原価率${per(c / p.p)}、見込み${Math.round(i.d * .88)}〜${Math.round(i.d * 1.12)}個${st ? `、持ち越し${st}個` : ''}`); }
+      for (const i of e.list) { const p = S.planOf(g, i.r), c = S.unitCost(g, i.r), st = S.stockOf(g, i.r); set('price-' + i.r, yen(p.p)); set('n-' + i.r, p.n + '個'); set('i-' + i.r, `出来ばえ${g.shelf[i.r]}、原価率${per(c / p.p)}、見込み${Math.round(i.d * (.98 - S.level(g).wob))}〜${Math.round(i.d * (1.02 + S.level(g).wob))}個${st ? `、持ち越し${st}個` : ''}`); }
       set('cap', `仕込み ${S.planned(g)}／${S.capPrep(g)}個、接客 ${S.capSales(g)}個まで${e.busy ? '（接客が追いつかない見込み）' : ''}`); const el = $('est'); el.innerHTML = `売り上げ ${yen(e.sales)}、固定費 ${yen(e.fix)}、<b class="${e.net < 0 ? 'neg' : ''}">店頭の利益 約${yen(Math.round(e.net / 100) * 100)}</b>`; save(); };
     draw(); x.fit();
   }
 
   // ---- 営業中 ----
   function sell() {
-    const g = G(); sim = S.open(g); x.screen = 'sell'; clock = 0; fast = false; talk = []; hold = .9; const rs = Object.keys(sim.l).filter(r => sim.l[r].on), soft = rs.some(r => !S.DRY[r]); shelf(rs); x.topShop(false); sfx('good');
+    const g = G(); sim = S.open(g); x.screen = 'sell'; clock = 0; fast = false; talk = []; hold = .9; const rs = Object.keys(sim.l).filter(r => sim.l[r].on), soft = rs.some(r => !S.DRY[r]); shelf(rs); x.topShop(false); sfx('door');
     show(`<div class="head"><h2 id="clk"></h2><p class="take" id="take"></p></div><div class="prog day"><i id="dayp"></i></div><div class="guests" id="talk"></div><div class="left">${rs.map(r => `<div id="g-${r}"><b>${R[r].name}</b><span id="l-${r}"></span><div class="prog"><i id="b-${r}"></i></div></div>`).join('') || '<p class="say">今日は店頭に何も並べていません。</p>'}</div><div class="btns">${soft ? '<button data-a="off" id="off" aria-pressed="false">17時から生菓子を2割引</button>' : ''}<button data-a="fast" id="fast" aria-pressed="false">早送り</button></div>`, { off() { sim.off = !sim.off; $('off').setAttribute('aria-pressed', sim.off); }, fast() { fast = !fast; $('fast').setAttribute('aria-pressed', fast); } });
     board();
   }
@@ -44,7 +44,7 @@ export function makeMarket(x) {
   function tick(dt) { // 1時間を約1.3秒で進める
     if (!sim || x.screen !== 'sell') return; hold -= dt * (fast ? 4 : 1); clock += (sim.h - clock) * Math.min(1, dt * 2); light(clock); if (hold > 0) return; if (sim.h >= S.HOURS.length) return close(); hold = 1.3;
     const ev = S.hour(G(), sim).sort((a, b) => b.n - a.n); for (const e of ev.slice(0, 3).reverse()) talk.unshift({ f: 1 + Math.floor(Math.random() * 8), t: e.n ? `${R[e.r].name} ${e.n}個` : `${R[e.r].name}は売り切れ？`, no: !e.n }); const gone = ev.find(e => e.out); if (gone) x.toast(`${R[gone.r].name}が売り切れました`); talk = talk.slice(0, 4);
-    $('talk').innerHTML = talk.map(q => `<span class="${q.no ? 'no' : ''}">${face(q.f)}${q.t}</span>`).join(''); if (ev.length) sfx('pop'); if (sim.h >= S.HOURS.length) hold = 1.6; board();
+    $('talk').innerHTML = talk.map(q => `<span class="${q.no ? 'no' : ''}">${face(q.f)}${q.t}</span>`).join(''); if (ev.some(e => e.n)) sfx('sale'); if (sim.h >= S.HOURS.length) hold = 1.6; board();
   }
 
   // ---- 閉店：損益計算書 ----
@@ -63,7 +63,7 @@ ${ls.length ? `<h3>お菓子ごとの売れ行き</h3><div class="wide"><table c
   }
   function ledger() {
     const g = G(), s = S.ready(g), l = s.ledger.slice(-14); if (!s.ledger.length) return dialog(`<h2 id="dlgh">帳簿</h2><p>まだ記録がありません。一日の営業を終えると、売り上げと利益がここに残ります。</p><div class="btns" style="margin-top:16px"><button class="main" data-a="calc">原価と利益を計算する</button><button data-a="close">閉じる</button></div>`, { calc });
-    let on = l.length - 1; const tot = k => s.ledger.reduce((a, d) => a + d[k], 0), by = {}; for (const d of s.ledger) for (const r in d.u) { const u = d.u[r], b = by[r] ||= [0, 0, 0, 0, 0]; u.forEach((v, i) => b[i] += v); } const w = Math.ceil(g.day / C.DAYS_IN_WEEK), goal = C.weekGoal(w), sales = tot('shop') + tot('orders');
+    let on = l.length - 1; const tot = k => s.ledger.reduce((a, d) => a + d[k], 0), by = {}; for (const d of s.ledger) for (const r in d.u) { const u = d.u[r], b = by[r] ||= [0, 0, 0, 0, 0]; u.forEach((v, i) => b[i] += v); } const w = Math.ceil(g.day / C.DAYS_IN_WEEK), goal = S.goal(g, w), sales = tot('shop') + tot('orders');
     const pick = () => { const d = l[on]; $('dayline').innerHTML = `<b>${d.d}日目</b> 売り上げ ${yen(d.shop + d.orders)}、材料費と廃棄 ${yen(d.cogs + d.waste)}、固定費 ${yen(d.rent + d.power + d.wages + d.ad)}、利益 ${yen(d.net)}`; $('ch').innerHTML = chart(l, on); };
     dialog(`<h2 id="dlgh">帳簿</h2><div class="facts"><div><span>累計の利益</span><b>${yen(g.profit)}</b></div><div><span>今週の利益（目標${man(goal)}）</span><b>${yen(g.week)}</b></div><div><span>材料費と廃棄の割合</span><b>${sales ? per((tot('cogs') + tot('waste')) / sales) : '0%'}</b></div><div><span>人件費の割合</span><b>${sales ? per(tot('wages') / sales) : '0%'}</b></div></div><h3>日ごとの利益</h3><div id="ch"></div><p id="dayline" class="tip" role="status"></p>
 <h3>お菓子ごとの成績（直近${s.ledger.length}日）</h3><div class="wide"><table class="cols"><thead><tr><th>お菓子</th><th>粗利</th><th>粗利率</th><th>売り上げ</th><th>販売</th></tr></thead><tbody>${Object.entries(by).sort((a, b) => (b[1][1] - b[1][2] - b[1][3]) - (a[1][1] - a[1][2] - a[1][3])).map(([r, b]) => { const m = b[1] - b[2] - b[3]; return `<tr><td>${R[r].name}</td><td>${yen(m)}</td><td>${b[1] ? per(m / b[1]) : '0%'}</td><td>${yen(b[1])}</td><td>${b[0]}個</td></tr>`; }).join('')}</tbody></table></div><div class="btns"><button class="main" data-a="calc">原価と利益を計算する</button><button data-a="close">閉じる</button></div>`, { calc, day(v) { on = +v; pick(); } }); pick();

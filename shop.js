@@ -8,6 +8,13 @@ const RENT = 12000, POWER = 4000, WAGE = 8500, MAX_STAFF = 5;
 const WEATHER = { sun: { name: '晴れ', all: 1.1, p: .42 }, cloud: { name: 'くもり', all: 1, p: .28 }, rain: { name: '雨', all: .72, p: .2 }, hot: { name: '蒸し暑い', all: 1, dry: .8, fresh: 1.1, p: .1 } };
 const EVENTS = { none: { name: '', all: 1 }, gift: { name: '近くで行事があり、差し入れの焼き菓子が人気', all: 1, dry: 1.5 }, party: { name: 'お祝いごとが多く、生菓子が人気', all: 1, fresh: 1.35 }, pay: { name: '給料日で、街がにぎやか', all: 1.2 } };
 const ADS = { none: { name: 'なし', cost: 0, k: 1 }, flyer: { name: 'チラシ', cost: 5000, k: 1.15 }, mag: { name: '街の情報誌', cost: 16000, k: 1.35 } };
+// 経営の難易度。ふつう＝もとの決まり。guest：客足、rent：家賃と光熱費、goal：週の目標、wob：見込みとのずれ
+const LEVELS = {
+  easy: { name: 'やさしい', guest: 1.4, rent: .6, goal: .65, wob: .05, text: '客足が多く、家賃と光熱費が安くなります。週の目標も低めです。' },
+  normal: { name: 'ふつう', guest: 1, rent: 1, goal: 1, wob: .1, text: '標準の難しさです。' },
+  hard: { name: 'むずかしい', guest: .72, rent: 1.6, goal: .85, wob: .22, text: '客足が少なく、見込みもはずれやすくなります。家賃と光熱費も高くなります。週の目標は、客足に合わせて少し下げています。' },
+};
+const level = g => LEVELS[g.diff && g.diff.shop] || LEVELS.normal, goal = (g, w) => Math.round(C.weekGoal(w) * level(g).goal / 5000) * 5000;
 const ROLES = { prep: { name: '仕込み係', per: 110, text: '1日に仕込める数が増える' }, sales: { name: '販売係', per: 140, text: '1日に接客できる数が増える' } };
 const EQUIP = {
   sign: { name: '新しい看板', price: 30000, rank: 0, text: '客足がいつも1割増える' },
@@ -31,10 +38,10 @@ const capSales = g => 170 + g.shop.staff.sales * ROLES.sales.per + (g.shop.equip
 const fair = (r, q) => RECIPES[r].piece * (.71 + .004 * q);
 const pull = (r, q, p) => 2 / (1 + Math.pow(p / fair(r, q), 3.2));
 const trend = (r, f) => { const w = WEATHER[f.w], e = EVENTS[f.e], k = kind(r); return w.all * (w[k] || 1) * e.all * (e[k] || 1) * (f.we ? 1.3 : 1); };
-const demand = (g, r, p, f = g.shop.fc) => 55 * (g.shelf[r] / 100) ** 1.7 * (1 + g.rep / 420) * trend(r, f) * pull(r, g.shelf[r], p) * ADS[g.shop.ad].k * (g.shop.equip.sign ? 1.1 : 1);
+const demand = (g, r, p, f = g.shop.fc) => 55 * level(g).guest * (g.shelf[r] / 100) ** 1.7 * (1 + g.rep / 420) * trend(r, f) * pull(r, g.shelf[r], p) * ADS[g.shop.ad].k * (g.shop.equip.sign ? 1.1 : 1);
 const planOf = (g, r) => g.shop.plan[r] ||= { n: 0, p: RECIPES[r].piece };
 const planned = g => sum(items(g).map(r => planOf(g, r).n));
-const fixed = g => ({ rent: RENT, power: POWER + (g.shop.equip.oven2 ? 1500 : 0), wages: (g.shop.staff.prep + g.shop.staff.sales) * WAGE, ad: ADS[g.shop.ad].cost });
+const fixed = g => ({ rent: r10(RENT * level(g).rent), power: r10((POWER + (g.shop.equip.oven2 ? 1500 : 0)) * level(g).rent), wages: (g.shop.staff.prep + g.shop.staff.sales) * WAGE, ad: ADS[g.shop.ad].cost });
 // おまかせ：いつもの値段で、見込みの9割を仕込む。足りない手は、もうけの大きいものから回す
 function auto(g) {
   let left = capPrep(g), room = capSales(g); const l = items(g).map(r => { const pl = planOf(g, r); pl.p = RECIPES[r].piece; pl.n = 0; return { r, pl, m: pl.p - unitCost(g, r), want: Math.round(demand(g, r, pl.p) * .9) }; }).sort((a, b) => b.m - a.m);
@@ -49,7 +56,7 @@ function estimate(g) {
 }
 // 開店から閉店まで。hour() を9回呼ぶと1日が終わる
 function open(g, rnd = Math.random) {
-  const s = g.shop, day = .9 + rnd() * .2, sim = { h: 0, off: false, count: 0, l: {} };
+  const s = g.shop, day = 1 + (rnd() * 2 - 1) * level(g).wob, sim = { h: 0, off: false, count: 0, l: {} };
   for (const r of items(g)) { const pl = planOf(g, r), b = (s.stock[r] || []).map(x => [...x]); if (pl.n > 0) b.push([pl.n, g.day, unitCost(g, r)]); sim.l[r] = { b, on: b.length > 0, p: pl.p, made: pl.n, want: demand(g, r, pl.p) * day, acc: 0, sold: 0, rev: 0, cost: 0, lost: 0 }; }
   return sim;
 }
@@ -70,7 +77,7 @@ function closeDay(g, sim, rnd = Math.random) {
   const f = fixed(g), fix = sum(Object.values(f)), orders = g.today.sales, sales = shop + orders, cogs = shopCost + g.today.cost, gross = sales - cogs - waste, profit = gross - fix;
   const rate = sales ? gross / sales : 0, be = rate > 0 ? fix / rate : null, day = g.day; // 損益分岐点＝固定費÷粗利率
   g.profit += profit; g.week += profit; const share = Math.max(0, Math.round(profit * .25 / 100) * 100); let budget = share, weekEnd = null;
-  if (day % C.DAYS_IN_WEEK === 0) { const w = day / C.DAYS_IN_WEEK, goal = C.weekGoal(w), ok = g.week >= goal, bonus = ok ? 10000 + 5000 * w : 0; weekEnd = { w, goal, got: g.week, ok, bonus }; budget += bonus; g.week = 0; }
+  if (day % C.DAYS_IN_WEEK === 0) { const w = day / C.DAYS_IN_WEEK, aim = goal(g, w), ok = g.week >= aim, bonus = ok ? 10000 + 5000 * w : 0; weekEnd = { w, goal: aim, got: g.week, ok, bonus }; budget += bonus; g.week = 0; }
   g.budget += budget; s.ledger = [...s.ledger, { d: day, shop, orders, cogs, waste, ...f, net: profit, u: Object.fromEntries(lines.map(l => [l.r, [l.sold, l.rev, l.cost, l.wasteCost, l.lost]])) }].slice(-30);
   for (const r in s.plan) s.plan[r].n = 0; s.ad = 'none'; g.day++; g.today = { sales: 0, cost: 0, q: [] }; s.fc = s.next; s.next = null; ready(g, rnd);
   const clear = !g.cleared && C.rankOf(g.rep) === C.RANKS.length - 1 && g.profit >= C.GOAL_PROFIT; if (clear) g.cleared = true;
@@ -89,6 +96,6 @@ function advice(d) {
   if (d.profit < 0) return `固定費に届いていません。損益がゼロになる売り上げは約${(Math.round((d.be || 0) / 1000) * 1000).toLocaleString('ja-JP')}円です。`;
   return '仕込みの数も値段も、うまくかみ合っています。';
 }
-const api = { DRY, HOURS, OPEN, SALE_H, WAGE, MAX_STAFF, WEATHER, EVENTS, ADS, ROLES, EQUIP, ready, forecast, items, life, unitCost, stockOf, capPrep, capSales, fair, demand, trend, planOf, planned, fixed, auto, cut, estimate, open, hour, leftOf, closeDay, calc, priceFor, advice };
+const api = { LEVELS, level, goal, DRY, HOURS, OPEN, SALE_H, WAGE, MAX_STAFF, WEATHER, EVENTS, ADS, ROLES, EQUIP, ready, forecast, items, life, unitCost, stockOf, capPrep, capSales, fair, demand, trend, planOf, planned, fixed, auto, cut, estimate, open, hour, leftOf, closeDay, calc, priceFor, advice };
 if (typeof module !== 'undefined') module.exports = api; else root.Shop = api;
 })(typeof window === 'undefined' ? globalThis : window);

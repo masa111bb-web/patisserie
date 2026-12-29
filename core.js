@@ -159,15 +159,26 @@ const GEAR = {
   vanilla: { name: 'マダガスカル産バニラ', price: 45000, rank: 2, text: '味の評価がさらに上がる。材料費は1割増し', stock: true },
 };
 
+// ---- お菓子作りの難易度。ふつう＝もとの決まり。配合の「よい」範囲は、どの難易度でも同じ ----
+// band：ねらう範囲の広さ、loss：外したときの減点、pace：火・絞り・乾燥などの進む速さ
+const MAKE = {
+  easy: { name: 'やさしい', band: 1.45, loss: .7, pace: .8, text: 'ねらう範囲が広く、火や絞りがゆっくり進みます。外したときの減点も小さめです。' },
+  normal: { name: 'ふつう', band: 1, loss: 1, pace: 1, text: '標準の難しさです。' },
+  hard: { name: 'むずかしい', band: .65, loss: 1.25, pace: 1.15, text: 'ねらう範囲が狭く、進みも速くなります。外したときの減点が大きくなります。' },
+};
+let LV = MAKE.normal; const setMake = k => { LV = MAKE[k] || MAKE.normal; }, pace = () => LV.pace, ease = s => clamp(1 - (1 - s) * LV.loss);
+const band = ([a, b]) => { const c = (a + b) / 2, h = (b - a) / 2 * LV.band; return [c - h, c + h]; }; // 画面の黄色い帯と採点の両方に使う
+const foldZone = macaron => macaron ? band([.5, .64]) : [clamp(.62 - (LV.band - 1) * .13), 1];
+
 // ---- 採点（0〜1） ----
-const scoreWhisk = (p, foam, steady, wide) => { const m = wide ? .03 : 0, g = FOAMS[foam].goal; return .8 * inZone(p, [g[0] - m, g[1] + m], .22) + .2 * steady; };
-const scoreFold = (even, air, macaron) => { const e = clamp((even - .55) / .37); return macaron ? e * .45 + .55 * inZone(air, [.5, .64], .25) * (e > .3 ? 1 : .5) : e * (.45 + .55 * inZone(air, [.62, 2], .4)); };
-const scoreBake = (core, color) => .5 * inZone(core, [.93, 1.14], .3) + .5 * inZone(color, [.46, .62], .24);
+const scoreWhisk = (p, foam, steady, wide) => { const m = wide ? .03 : 0, g = band(FOAMS[foam].goal); return .8 * inZone(p, [g[0] - m, g[1] + m], .22) + .2 * steady; };
+const scoreFold = (even, air, macaron) => { const e = clamp((even - .55) / .37); return macaron ? e * .45 + .55 * inZone(air, foldZone(1), .25) * (e > .3 ? 1 : .5) : e * (.45 + .55 * inZone(air, [foldZone()[0], 2], .4)); };
+const scoreBake = (core, color) => .5 * inZone(core, band([.93, 1.14]), .3) + .5 * inZone(color, band([.46, .62]), .24);
 const scoreHeat = devs => mean(devs); // devs は各瞬間の 0〜1
 const heatAt = (path, t) => { for (let i = 1; i < path.length; i++) if (t <= path[i][0]) { const [a, b] = [path[i - 1], path[i]]; return a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]); } return path[path.length - 1][1]; };
-const scoreDots = ds => mean(ds.map(d => clamp(1 - (Math.abs(d.size - 1) - .05) / .4) * clamp(1 - (d.off - .15) / .85)));
+const scoreDots = ds => mean(ds.map(d => clamp(1 - (Math.abs(d.size - 1) - .05 * LV.band) / .4) * clamp(1 - (d.off - .15) / .85)));
 const scoreCoat = (cover, rough) => clamp((cover - .6) / .39) * (.3 + .7 * clamp(1 - (rough - .16) / .6));
-const scoreRoll = (mm, goal, uneven, round) => .5 * clamp(1 - (Math.abs(mm - goal) - .15) / 1.8) + .25 * clamp(1 - (uneven - .06) / .4) + .25 * clamp((round - .55) / .37);
+const scoreRoll = (mm, goal, uneven, round) => .5 * clamp(1 - (Math.abs(mm - goal) - .15 * LV.band) / 1.8) + .25 * clamp(1 - (uneven - .06) / .4) + .25 * clamp((round - .55) / .37);
 function scorePipe(ps) { // ps: [x, z, 大きさ]
   const ring = ps.filter(p => Math.hypot(p[0], p[1]) > .45), n = ring.length; if (!n) return ps.length ? .25 : 0;
   const a = ring.map(p => Math.atan2(p[1], p[0])).sort((x, y) => x - y), gaps = a.map((x, i) => (i + 1 < n ? a[i + 1] : a[0] + Math.PI * 2) - x);
@@ -192,7 +203,7 @@ function scoreDeco(items, full) { // items: [種類, x, z, 向き]
 function spread(ps, R, reach) { let ok = 0, n = 0; for (let j = 0; j < 9; j++) for (let i = 0; i < 24; i++) { const r = R * Math.sqrt((j + .5) / 9), a = (i + j * .5) / 24 * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r; n++; if (ps.some(p => Math.hypot(p[0] - x, p[1] - z) < reach)) ok++; } return ok / n; }
 const scoreSoak = (good, over, cut) => clamp(.8 * clamp((good - .4) / .5) - clamp((over - .2) / .5) * .5 + .2 * clamp(1 - (Math.abs(cut - .5) - .05) / .2));
 const scoreSand = (even, cov) => .5 * clamp((even - .35) / .5) + .5 * clamp((cov - .3) / .58);
-const scoreRest = (d, early) => clamp(inZone(d, [.88, 1.18], .6) - early * .04);
+const scoreRest = (d, early) => clamp(inZone(d, band([.88, 1.18]), .6) - early * .04);
 const scoreLine = (ok, cov) => .6 * clamp((ok - .4) / .54) + .4 * clamp((cov - .3) / .58);
 const grade = s => s >= .92 ? '完璧' : s >= .78 ? '上出来' : s >= .6 ? 'まずまず' : s >= .4 ? 'もう一歩' : '失敗';
 
@@ -217,7 +228,7 @@ function judge(recipe, scores, work, want, gear = {}) {
 
 // ---- お店 ----
 const rankOf = rep => { let i = 0; while (i + 1 < RANKS.length && rep >= RANKS[i + 1].at) i++; return i; };
-const newGame = () => ({ v: 1, day: 1, rep: 0, profit: 0, week: 0, budget: 5000, done: 0, shelf: {}, gear: {}, album: [], orders: [], recent: [], job: null, book: {}, today: { sales: 0, cost: 0, q: [] }, cleared: false });
+const newGame = () => ({ v: 1, day: 1, rep: 0, profit: 0, week: 0, budget: 5000, done: 0, shelf: {}, gear: {}, album: [], orders: [], recent: [], job: null, book: {}, today: { sales: 0, cost: 0, q: [] }, cleared: false, diff: { make: 'normal', shop: 'normal' } });
 const valid = g => !!g && g.v === 1 && Number.isFinite(g.day) && Number.isFinite(g.rep) && Number.isFinite(g.profit) && !!g.shelf && !!g.gear && Array.isArray(g.album) && Array.isArray(g.orders) && !!g.today;
 const unlocked = g => Object.keys(RECIPES).filter(k => RECIPES[k].rank <= rankOf(g.rep));
 function fillOrders(g, rnd = Math.random) { // 1日3件の注文票。別々のお菓子になるように選ぶ
@@ -238,7 +249,7 @@ function deliver(g, oi, scores, work) { // お渡し。評価とお金が動く
 }
 // 前の版の保存を読み込めるようにする。配合の工程が最初に増えたので、作りかけの位置をずらす
 function upgrade(g) {
-  g.book ||= {}; const j = g.job;
+  g.book ||= {}; g.diff = { make: 'normal', shop: 'normal', ...g.diff }; const j = g.job;
   if (j && !j.w.mix && !j.mixed) { j.mixed = 1; if (j.step > 0) { const m = { ...RECIPES[j.w.recipe].steps[0].base }, sw = { low: .8, high: 1.2 }[j.w.sugar] || 1; for (const k in m) if (STOCK[k].g === 'sugar') m[k] = Math.round(m[k] * sw / 5) * 5; j.w.mix = m; j.w.feel = 'even'; j.step++; j.scores.unshift(j.scores[0]); } }
   if (j && !j.rev) j.rev = 2; const steps = j && RECIPES[j.w.recipe].steps;
   // 第3版で増えた工程は、済んだものとして平均点を入れる（第3版までは2番目に計量があったので、番号を1つ足して比べる）
@@ -261,6 +272,6 @@ function snapCut(x, z, cuts, gap, edge) {
   const ok = Math.hypot(X, Z) <= edge + .001 && cuts.every(q => Math.hypot(q[1] - X, q[2] - Z) >= gap - .003);
   return ok && Math.hypot(X - x, Z - z) < .2 ? [X, Z] : [x, z];
 }
-const api = { snapRing, snapCut, effects, FILLS, spread, scoreSoak, scoreSand, scoreRest, scoreLine, CATS, GROUPS, STOCK, MAX_KINDS, FEELS, analyze, upgrade, clamp, mean, cv, inZone, RANKS, GOAL_PROFIT, DAYS_IN_WEEK, SLOTS, weekGoal, FLAVORS, SUGARS, FRUITS, PLATES, SHAPES, FOAMS, HEATS, RECIPES, AXES, ORDERS, GEAR, heatAt, scoreWhisk, scoreFold, scoreBake, scoreHeat, scoreDots, scoreCoat, scoreRoll, scorePipe, scoreDeco, symmetry, grade, checkWants, judge, rankOf, newGame, valid, unlocked, fillOrders, materialCost, deliver };
+const api = { MAKE, setMake, pace, ease, band, foldZone, snapRing, snapCut, effects, FILLS, spread, scoreSoak, scoreSand, scoreRest, scoreLine, CATS, GROUPS, STOCK, MAX_KINDS, FEELS, analyze, upgrade, clamp, mean, cv, inZone, RANKS, GOAL_PROFIT, DAYS_IN_WEEK, SLOTS, weekGoal, FLAVORS, SUGARS, FRUITS, PLATES, SHAPES, FOAMS, HEATS, RECIPES, AXES, ORDERS, GEAR, heatAt, scoreWhisk, scoreFold, scoreBake, scoreHeat, scoreDots, scoreCoat, scoreRoll, scorePipe, scoreDeco, symmetry, grade, checkWants, judge, rankOf, newGame, valid, unlocked, fillOrders, materialCost, deliver };
 if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(typeof window === 'undefined' ? globalThis : window);
